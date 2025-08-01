@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catálogo Interactivo - El Depósito</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Calm Commerce (Warm neutrals like beige/light gray with a muted green accent) -->
+    <!-- Application Structure Plan: An interactive catalog SPA. Users filter fardos by category via buttons at the top. The main view is a responsive grid of product cards. Clicking a card opens a modal with detailed pricing for different weights. This structure is better than a long list because it allows for quick filtering, comparison, and focused information discovery, improving usability for resellers who need to find specific products quickly. -->
+    <!-- Visualization & Content Choices: 
+    - Fardo List -> Goal: Organize/Compare -> Presentation: Interactive Grid of Cards + Modal for details -> Interaction: Category filtering (JS), Modal display on click (JS) -> Justification: Allows users to quickly find relevant products and view detailed pricing without leaving the main view.
+    - Price Data -> Goal: Compare -> Presentation: Bar Chart (Chart.js/Canvas) showing average price ranges per category -> Interaction: Static but visually informative -> Justification: Provides a quick visual summary of the relative cost of different fardo types.
+    - Promotions -> Goal: Inform -> Presentation: Styled HTML text block -> Interaction: Static -> Justification: Clearly presents key sales incentives.
+    - CONFIRMATION: NO SVG/Mermaid used. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8f7f4;
+            color: #3d3d3d;
+        }
+        .tag {
+            background-color: #e2e8f0;
+            color: #4a5568;
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+        .filter-btn {
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+        }
+        .filter-btn.active {
+            background-color: #38a169;
+            color: white;
+            border-color: #2f855a;
+        }
+        .modal-backdrop {
+            transition: opacity 0.3s ease;
+        }
+        .modal-content {
+            transition: transform 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+
+    <header class="bg-white shadow-sm py-6">
+        <div class="container mx-auto px-4 text-center">
+            <h1 class="text-4xl font-bold text-gray-800">El Depósito</h1>
+            <p class="text-lg text-gray-600 mt-2">Tu Socio Estratégico en Indumentaria Mayorista</p>
+        </div>
+    </header>
+
+    <main class="container mx-auto p-4 md:p-8">
+        
+        <section id="filters" class="mb-8">
+            <h2 class="text-2xl font-semibold text-center mb-4 text-gray-700">Explorá Nuestro Catálogo</h2>
+            <div id="filter-buttons" class="flex flex-wrap justify-center gap-2 md:gap-4">
+            </div>
+        </section>
+
+        <section id="fardos-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        </section>
+
+        <section id="visualizations" class="mt-16 bg-white p-6 rounded-lg shadow-md">
+            <h2 class="text-2xl font-semibold text-center mb-6 text-gray-700">Comparativa de Precios por Categoría</h2>
+            <p class="text-center text-gray-500 mb-6 max-w-2xl mx-auto">Este gráfico muestra el rango de precios iniciales (por unidad, 25kg) para cada categoría, ayudándote a visualizar dónde se encuentra tu inversión.</p>
+            <div class="chart-container relative w-full max-w-3xl mx-auto h-96 md:h-[450px]">
+                <canvas id="priceChart"></canvas>
+            </div>
+        </section>
+
+        <section id="promotions" class="mt-16 text-center">
+            <h2 class="text-2xl font-semibold mb-4 text-gray-700">¡Promociones Especiales para Revendedores!</h2>
+            <div class="flex flex-wrap justify-center gap-6">
+                <div class="bg-white p-6 rounded-lg shadow-md flex-1 min-w-[280px] max-w-md">
+                    <h3 class="text-xl font-bold text-green-700">5% OFF</h3>
+                    <p class="mt-2 text-gray-600">En TODOS los fardos abonando con **efectivo o transferencia**.</p>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-md flex-1 min-w-[280px] max-w-md">
+                    <h3 class="text-xl font-bold text-green-700">10% OFF EXTRA</h3>
+                    <p class="mt-2 text-gray-600">Comprando **2 fardos o más** y abonando con **efectivo o transferencia**.</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+    
+    <footer class="mt-16 bg-gray-800 text-white py-8">
+        <div class="container mx-auto px-4 text-center">
+            <p class="font-semibold text-lg">El Depósito</p>
+            <p class="mt-2 text-gray-400">Fructuoso Rivera 927, Barrio Güemes, Córdoba Capital</p>
+            <p class="text-gray-400">Calidad 100% Primera Línea (A) para potenciar tu negocio.</p>
+            <p class="mt-4 text-sm text-gray-500">&copy; 2025 El Depósito. Todos los derechos reservados.</p>
+        </div>
+    </footer>
+
+    <div id="modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 hidden modal-backdrop opacity-0">
+        <div id="modal-content" class="bg-white rounded-lg shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 transform scale-95">
+            <div class="flex justify-between items-start mb-4">
+                <h2 id="modal-title" class="text-2xl font-bold text-gray-800"></h2>
+                <button id="modal-close" class="text-gray-500 hover:text-gray-800 text-3xl">&times;</button>
+            </div>
+            <div id="modal-body">
+            </div>
+            <div class="mt-6 text-center">
+                 <a id="modal-whatsapp-link" href="https://wa.me/5493534591754" target="_blank" class="inline-block bg-green-600 text-white font-bold py-3 px-6 rounded-lg hover:bg-green-700 transition-colors">
+                    Consultar Disponibilidad por WhatsApp
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const fardosData = [
+            { name: "Deportivo Hombre", category: "Deportivos", prices: [{ w: 25, u: 335000, m: 284750 }, { w: 30, u: 402000, m: 341700 }, { w: 45, u: 562800, m: 478380 }] },
+            { name: "Deportivo Mujer", category: "Deportivos", prices: [{ w: 25, u: 330000, m: 280500 }, { w: 30, u: 396000, m: 336600 }, { w: 45, u: 554400, m: 471240 }] },
+            { name: "Deportivo Mixto", category: "Deportivos", prices: [{ w: 25, u: 325000, m: 276250 }, { w: 30, u: 390000, m: 331500 }, { w: 45, u: 546000, m: 464100 }] },
+            { name: "Deportivo Niños", category: "Deportivos", prices: [{ w: 25, u: 295000, m: 250750 }, { w: 30, u: 354000, m: 300900 }, { w: 45, u: 495600, m: 421260 }] },
+            { name: "Deportivo Adultos", category: "Deportivos", prices: [{ w: 25, u: 338000, m: 287300 }, { w: 30, u: 405600, m: 344760 }, { w: 45, u: 567840, m: 482664 }] },
+            { name: "Deportivo Niños Premium", category: "Deportivos", prices: [{ w: 25, u: 300000, m: 255000 }, { w: 30, u: 360000, m: 306000 }, { w: 45, u: 504000, m: 428400 }] },
+            { name: "Abrigo Premium", category: "Invierno y Abrigo", prices: [{ w: 25, u: 320000, m: 272000 }, { w: 30, u: 384000, m: 326400 }, { w: 45, u: 537600, m: 456960 }] },
+            { name: "Dama Invierno Premium", category: "Invierno y Abrigo", prices: [{ w: 25, u: 310000, m: 263500 }, { w: 30, u: 372000, m: 316200 }, { w: 45, u: 520800, m: 442680 }] },
+            { name: "Invierno Niños", category: "Invierno y Abrigo", prices: [{ w: 25, u: 285000, m: 242250 }, { w: 30, u: 342000, m: 290700 }, { w: 45, u: 478800, m: 407000 }] },
+            { name: "Invierno Hombre", category: "Invierno y Abrigo", prices: [{ w: 25, u: 318000, m: 270300 }, { w: 30, u: 381600, m: 324360 }, { w: 45, u: 534240, m: 454104 }] },
+            { name: "Camuflaje", category: "Invierno y Abrigo", prices: [{ w: 25, u: 300000, m: 255000 }, { w: 30, u: 360000, m: 306000 }, { w: 45, u: 504000, m: 428400 }] },
+            { name: "Vintage", category: "Invierno y Abrigo", prices: [{ w: 25, u: 290000, m: 246500 }, { w: 30, u: 348000, m: 295800 }, { w: 45, u: 487200, m: 414120 }] },
+            { name: "Adidas con Etiqueta", category: "Marcas Top", prices: [{ w: "34 prendas", u: 320000, m: 272000 }] },
+            { name: "Shein", category: "Marcas Top", prices: [{ w: 25, u: 400000, m: 340000 }, { w: 30, u: 440000, m: 374000 }, { w: 45, u: 520800, m: 442680 }] },
+            { name: "Zara", category: "Marcas Top", prices: [{ w: 25, u: 400000, m: 340000 }, { w: 30, u: 440000, m: 374000 }, { w: 45, u: 529200, m: 449820 }] },
+            { name: "Jordan", category: "Marcas Top", prices: [{ w: 25, u: 380000, m: 323000 }, { w: 30, u: 430000, m: 365500 }, { w: 45, u: 510000, m: 433500 }] },
+            { name: "Under Armour", category: "Marcas Top", prices: [{ w: 25, u: 320000, m: 272000 }, { w: 30, u: 384000, m: 326400 }, { w: 45, u: 537600, m: 456960 }] },
+            { name: "Marcas", category: "Marcas Top", prices: [{ w: 25, u: 380000, m: 323000 }, { w: 30, u: 456000, m: 387600 }, { w: 45, u: 638400, m: 542640 }] },
+            { name: "Vestidos Americanos", category: "Moda y Lencería", prices: [{ w: 25, u: 290000, m: 246500 }, { w: 30, u: 348000, m: 295800 }, { w: 45, u: 487200, m: 414120 }] },
+            { name: "Lencería Shein", category: "Moda y Lencería", prices: [{ w: 25, u: 350000, m: 297500 }] },
+            { name: "Disney", category: "Disney y Niños", prices: [{ w: 25, u: 340000, m: 289000 }, { w: 30, u: 408000, m: 346800 }, { w: 45, u: 571200, m: 485520 }] },
+            { name: "Disney Especial", category: "Disney y Niños", prices: [{ w: 25, u: 295000, m: 250750 }] },
+            { name: "Zapatillas 1° Selección", category: "Zapatillas y Bottoms", prices: [{ w: 25, u: 326250, m: 277312.50 }] },
+            { name: "Pantalones Europeos", category: "Zapatillas y Bottoms", prices: [{ w: 25, u: 305000, m: 259250 }, { w: 30, u: 366000, m: 311100 }, { w: 45, u: 512400, m: 435540 }] },
+        ];
+
+        const grid = document.getElementById('fardos-grid');
+        const filterButtonsContainer = document.getElementById('filter-buttons');
+        const modal = document.getElementById('modal');
+        const modalContent = document.getElementById('modal-content');
+        const modalTitle = document.getElementById('modal-title');
+        const modalBody = document.getElementById('modal-body');
+        const modalClose = document.getElementById('modal-close');
+        
+        const formatCurrency = (value) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0 }).format(value);
+
+        const renderFardos = (filter = 'Todos') => {
+            grid.innerHTML = '';
+            const filteredData = filter === 'Todos' ? fardosData : fardosData.filter(f => f.category === filter);
+
+            filteredData.forEach((fardo, index) => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-lg shadow-md p-5 flex flex-col hover:shadow-xl transition-shadow duration-300';
+                card.innerHTML = `
+                    <div class="flex-grow">
+                        <span class="tag">${fardo.category}</span>
+                        <h3 class="text-xl font-semibold mt-3 text-gray-800">${fardo.name}</h3>
+                        <p class="text-gray-500 mt-2">Desde ${formatCurrency(fardo.prices[0].u)}</p>
+                    </div>
+                    <button data-index="${fardosData.indexOf(fardo)}" class="mt-4 w-full bg-gray-800 text-white font-semibold py-2 px-4 rounded-md hover:bg-gray-700 transition-colors">Ver Detalles</button>
+                `;
+                grid.appendChild(card);
+            });
+        };
+
+        const openModal = (fardo) => {
+            modalTitle.textContent = fardo.name;
+            let tableHtml = `
+                <p class="mb-4 text-gray-600">Calidad 100% Primera Línea (A). Recordá que el stock tiene alta rotación.</p>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-100">
+                                <th class="p-3 font-semibold text-gray-700 border-b">Peso / Unidades</th>
+                                <th class="p-3 font-semibold text-gray-700 border-b text-right">Precio x Unidad</th>
+                                <th class="p-3 font-semibold text-gray-700 border-b text-right">Precio x Mayor (2+)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+            fardo.prices.forEach(p => {
+                const weightText = typeof p.w === 'number' ? `${p.w} kg` : p.w;
+                tableHtml += `
+                    <tr class="hover:bg-gray-50">
+                        <td class="p-3 border-b border-gray-200 font-medium">${weightText}</td>
+                        <td class="p-3 border-b border-gray-200 text-right">${formatCurrency(p.u)}</td>
+                        <td class="p-3 border-b border-gray-200 text-right font-bold text-green-700">${formatCurrency(p.m)}</td>
+                    </tr>
+                `;
+            });
+            tableHtml += `
+                        </tbody>
+                    </table>
+                </div>
+            `;
+            modalBody.innerHTML = tableHtml;
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modalContent.classList.remove('scale-95');
+            }, 10);
+        };
+
+        const closeModal = () => {
+            modal.classList.add('opacity-0');
+            modalContent.classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        };
+
+        const categories = ['Todos', ...new Set(fardosData.map(f => f.category))];
+        categories.forEach(category => {
+            const button = document.createElement('button');
+            button.textContent = category;
+            button.className = 'filter-btn bg-white shadow-sm text-gray-700 font-semibold py-2 px-5 rounded-full';
+            if (category === 'Todos') button.classList.add('active');
+            button.addEventListener('click', () => {
+                document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+                button.classList.add('active');
+                renderFardos(category);
+            });
+            filterButtonsContainer.appendChild(button);
+        });
+
+        grid.addEventListener('click', (e) => {
+            if (e.target.tagName === 'BUTTON') {
+                const index = e.target.getAttribute('data-index');
+                openModal(fardosData[index]);
+            }
+        });
+
+        modalClose.addEventListener('click', closeModal);
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                closeModal();
+            }
+        });
+
+        const renderChart = () => {
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            const chartData = categories.slice(1).map(category => {
+                const fardosInCategory = fardosData.filter(f => f.category === category);
+                const minPrice = Math.min(...fardosInCategory.map(f => f.prices[0].u));
+                return { category, minPrice };
+            });
+
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: chartData.map(d => d.category.length > 16 ? d.category.substring(0, 16) + '...' : d.category),
+                    datasets: [{
+                        label: 'Precio Inicial (25kg por unidad)',
+                        data: chartData.map(d => d.minPrice),
+                        backgroundColor: 'rgba(56, 161, 105, 0.7)',
+                        borderColor: 'rgba(47, 133, 88, 1)',
+                        borderWidth: 1,
+                        borderRadius: 5,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function(value, index, values) {
+                                    return formatCurrency(value);
+                                }
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.dataset.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed.y !== null) {
+                                        label += formatCurrency(context.parsed.y);
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        };
+
+        renderFardos();
+        renderChart();
+    </script>
+</body>
+</html>
